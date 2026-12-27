@@ -15,7 +15,7 @@ export default function App(){
  const [country,setCountry]=useState(''); const [language,setLanguage]=useState(''); const [lyrics,setLyrics]=useState<Lyrics|null>(null); const [lyricsOpen,setLyricsOpen]=useState(false); const [lyricsLoading,setLyricsLoading]=useState(false); const [lyricsError,setLyricsError]=useState(''); const [lyricsLine,setLyricsLine]=useState('');
  const filtered=useMemo(()=>tracks.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query.toLowerCase())),[tracks,query]);
  const radioTracks=useMemo(()=>stations.map(s=>({id:s.stationuuid,title:s.name,artist:s.tags||'Live radio',url:s.url_resolved,cover:s.favicon,source:'radio' as const,country:s.country,countrycode:s.countrycode,language:s.language,tags:s.tags})),[stations]);
- useEffect(()=>{const el=audio.current;if(el)el.volume=muted?0:volume;if(nativePlatform&&nativeReady.current)void AudioPlayer.setVolume({audioId:nativeAudioId,volume:muted?0:volume}).catch(()=>{});},[volume,muted,nativePlatform]);
+ useEffect(()=>{const el=audio.current;if(el)el.volume=muted?0:volume;if(nativePlatform&&current?.source==='radio'&&nativeReady.current)void AudioPlayer.setVolume({audioId:nativeAudioId,volume:muted?0:volume}).catch(()=>{});},[volume,muted,nativePlatform]);
  useEffect(()=>{if(current?.source==='radio')setProgress(0);},[current]);
  async function loadStations(){
   setLoading(true);setError('');
@@ -36,7 +36,7 @@ export default function App(){
  function playTrack(t:Track){setCurrent(t);setPlaying(true);setTab(t.source==='radio'?'Discover':tab);}
  useEffect(()=>{
   const el=audio.current;if(!current)return;
-  if(nativePlatform){
+  if(nativePlatform&&current.source==='radio'){
    let cancelled=false;nativeReady.current=false;
    (async()=>{
     try{
@@ -52,7 +52,7 @@ export default function App(){
   }
   if(el){el.src=current.url;if(playing)el.play().catch(()=>{setPlaying(false);setError('Playback was blocked or this stream is unavailable. Tap Play to try again.')});}
  },[current,nativePlatform]);
- useEffect(()=>{const el=audio.current;if(nativePlatform&&current){if(nativeReady.current)void (playing?AudioPlayer.play({audioId:nativeAudioId}):AudioPlayer.pause({audioId:nativeAudioId})).catch(()=>{});return;}if(!el)return;if(playing){el.play().catch(()=>setPlaying(false));}else el.pause();},[playing,current,nativePlatform]);
+ useEffect(()=>{const el=audio.current;if(nativePlatform&&current?.source==='radio'){if(nativeReady.current)void (playing?AudioPlayer.play({audioId:nativeAudioId}):AudioPlayer.pause({audioId:nativeAudioId})).catch(()=>{});return;}if(!el)return;if(playing){el.play().catch(()=>setPlaying(false));}else el.pause();},[playing,current,nativePlatform]);
  function importFiles(list:FileList|null){if(!list)return;const added=Array.from(list).filter(f=>f.type.startsWith('audio/')).map(f=>({id:crypto.randomUUID(),title:f.name.replace(/\\.[^.]+$/,''),artist:'Your device',url:URL.createObjectURL(f),cover:'',source:'local' as const}));setTracks(old=>[...old,...added]);if(!current&&added[0])playTrack(added[0]);}
  function next(){const all=[...tracks,...queue,...radioTracks];if(!current||!all.length)return;const i=all.findIndex(t=>t.id===current.id);playTrack(all[(i+1+all.length)%all.length]);}
  function previous(){const all=[...tracks,...queue,...radioTracks];if(!current||!all.length)return;const i=all.findIndex(t=>t.id===current.id);playTrack(all[(i-1+all.length)%all.length]);}
