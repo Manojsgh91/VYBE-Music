@@ -13,7 +13,7 @@ const API='https://de1.api.radio-browser.info/json';
 export default function App(){
  const audio=useRef<HTMLAudioElement>(null); const fileRef=useRef<HTMLInputElement>(null); const nativeReady=useRef(false); const playingRef=useRef(playing); const nativePlatform=Capacitor.isNativePlatform(); playingRef.current=playing; const nativeAudioId='vybe-primary';
  const [tracks,setTracks]=useState<Track[]>([]); const [current,setCurrent]=useState<Track|null>(null); const [playing,setPlaying]=useState(false); const [progress,setProgress]=useState(0); const [duration,setDuration]=useState(0); const [volume,setVolume]=useState(.8); const [muted,setMuted]=useState(false); const [tab,setTab]=useState('Home'); const [query,setQuery]=useState(''); const [stations,setStations]=useState<Station[]>([]); const [loading,setLoading]=useState(false); const [liked,setLiked]=useState<string[]>([]); const [queue,setQueue]=useState<Track[]>([]); const [error,setError]=useState(''); const [mobileMenu,setMobileMenu]=useState(false);
- const [country,setCountry]=useState(''); const [language,setLanguage]=useState(''); const [lyrics,setLyrics]=useState<Lyrics|null>(null); const [lyricsOpen,setLyricsOpen]=useState(false); const [lyricsLoading,setLyricsLoading]=useState(false); const [lyricsError,setLyricsError]=useState(''); const [lyricsLine,setLyricsLine]=useState('');
+ const [country,setCountry]=useState(''); const [language,setLanguage]=useState(''); const [nativeActive,setNativeActive]=useState(false); const [lyrics,setLyrics]=useState<Lyrics|null>(null); const [lyricsOpen,setLyricsOpen]=useState(false); const [lyricsLoading,setLyricsLoading]=useState(false); const [lyricsError,setLyricsError]=useState(''); const [lyricsLine,setLyricsLine]=useState('');
  const filtered=useMemo(()=>tracks.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query.toLowerCase())),[tracks,query]);
  const radioTracks=useMemo(()=>stations.map(s=>({id:s.stationuuid,title:s.name,artist:s.tags||'Live radio',url:s.url_resolved,cover:s.favicon,source:'radio' as const,country:s.country,countrycode:s.countrycode,language:s.language,tags:s.tags})),[stations]);
  useEffect(()=>{const el=audio.current;if(el)el.volume=muted?0:volume;if(nativePlatform&&current&&nativeReady.current)void AudioPlayer.setVolume({audioId:nativeAudioId,volume:muted?0:volume}).catch(()=>{});},[volume,muted,nativePlatform]);
@@ -43,13 +43,13 @@ export default function App(){
     try{
      try{await AudioPlayer.destroy({audioId:nativeAudioId})}catch{}
      await AudioPlayer.create({audioId:nativeAudioId,audioSource:current.url,friendlyTitle:current.title,artistName:current.artist,albumTitle:current.country||'VYBE Music',useForNotification:true,artworkSource:current.cover||undefined,showSeekBackward:true,showSeekForward:true});
-     await AudioPlayer.onAudioReady({audioId:nativeAudioId},async()=>{if(cancelled)return;nativeReady.current=true;if(playingRef.current)await AudioPlayer.play({audioId:nativeAudioId}).catch(()=>{});});
+     await AudioPlayer.onAudioReady({audioId:nativeAudioId},async()=>{if(cancelled)return;nativeReady.current=true;setNativeActive(true);if(playingRef.current)await AudioPlayer.play({audioId:nativeAudioId}).catch(()=>{});});
      await AudioPlayer.onAudioEnd({audioId:nativeAudioId},()=>next());
      await AudioPlayer.onPlaybackStatusChange({audioId:nativeAudioId},event=>setPlaying(event.status==='playing'));
      await AudioPlayer.initialize({audioId:nativeAudioId});
-    }catch{if(!cancelled){nativeReady.current=false;setPlaying(false);setError('Native background playback could not start. Please reinstall the latest VYBE build and try again.')}}
+    }catch{if(!cancelled){nativeReady.current=false;setNativeActive(false);setPlaying(false);setError('Native background playback could not start. Please reinstall the latest VYBE build and try again.')}}
    })();
-   return()=>{cancelled=true;nativeReady.current=false;void AudioPlayer.pause({audioId:nativeAudioId}).catch(()=>{});void AudioPlayer.destroy({audioId:nativeAudioId}).catch(()=>{});};
+   return()=>{cancelled=true;nativeReady.current=false;setNativeActive(false);void AudioPlayer.pause({audioId:nativeAudioId}).catch(()=>{});void AudioPlayer.destroy({audioId:nativeAudioId}).catch(()=>{});};
   }
   if(el){el.src=current.url;if(playing)el.play().catch(()=>{setPlaying(false);setError('Playback was blocked or this stream is unavailable. Tap Play to try again.')});}
  },[current,nativePlatform]);
