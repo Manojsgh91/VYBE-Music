@@ -76,6 +76,12 @@ export default function App(){
   const active=lines.filter(line=>line.time<=progress).at(-1);setLyricsLine(active?.text||'');
  },[progress,lyrics]);
  useEffect(()=>{
+  if(!nativePlatform||!nativeActive||!current)return;
+  let cancelled=false;
+  const timer=window.setInterval(async()=>{try{const [time,total]=await Promise.all([AudioPlayer.getCurrentTime({audioId:nativeAudioId}),AudioPlayer.getDuration({audioId:nativeAudioId})]);if(!cancelled){setProgress(time.currentTime);setDuration(total.duration)}}catch{}},1000);
+  return()=>{cancelled=true;window.clearInterval(timer)};
+ },[nativePlatform,nativeActive,current]);
+ useEffect(()=>{
   if(!('mediaSession' in navigator))return;
   const session=navigator.mediaSession;
   if(current){session.metadata=new MediaMetadata({title:current.title,artist:current.artist,album:current.country||'VYBE Music',artwork:current.cover?[{src:current.cover}]:[]});session.playbackState=playing?'playing':'paused';}
