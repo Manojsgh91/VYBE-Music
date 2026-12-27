@@ -50,6 +50,34 @@ jobs:
       - run: npm run build
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Configure Android media playback service
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          source = manifest.read_text()
+          permissions = [
+              'android.permission.FOREGROUND_SERVICE',
+              'android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK',
+              'android.permission.WAKE_LOCK',
+          ]
+          for permission in permissions:
+              tag = f'<uses-permission android:name="{permission}" />'
+              if permission not in source:
+                  source = source.replace('<application', tag + '\\n    <application', 1)
+          service = '''<service android:name="us.mediagrid.capacitorjs.plugins.nativeaudio.AudioPlayerService" android:description="@string/audio_player_service_description" android:foregroundServiceType="mediaPlayback" android:exported="true">
+              <intent-filter><action android:name="androidx.media3.session.MediaSessionService" /></intent-filter>
+          </service>'''
+          if 'AudioPlayerService' not in source:
+              source = source.replace('</application>', service + '\\n    </application>')
+          manifest.write_text(source)
+          strings = Path('android/app/src/main/res/values/strings.xml')
+          value = strings.read_text() if strings.exists() else '<resources>\\n</resources>'
+          if 'audio_player_service_description' not in value:
+              value = value.replace('</resources>', '    <string name="audio_player_service_description">Allows audio to continue playing in the background.</string>\\n</resources>')
+          strings.parent.mkdir(parents=True, exist_ok=True)
+          strings.write_text(value)
+          PY
       - name: Build debug APK
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
