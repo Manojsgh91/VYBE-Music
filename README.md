@@ -34,3 +34,11 @@ The project uses open-source app tooling and a free radio directory. No paid API
 - Improve playlists, queue management and persistence
 - Add a properly licensed on-demand catalogue/artist upload pathway
 - Package for Android after the web MVP is verified
+
+## Online song discovery and downloads
+- Audius discovery is integrated for song/artist search and latest releases.
+- VYBE streams tracks through the Audius public API.
+- The Download control is shown only when the artist has enabled downloads on Audius; the app uses Audius' track download endpoint rather than scraping a streaming website.
+- On Android, downloaded audio is copied into VYBE's private app storage and added to the library for offline playback.
+- Other providers are not enabled yet. Free Music Archive currently does not permit third-party apps to scrape its search pages or hotlink its hosted audio; any future integration needs explicit approval and licence checks. Each track's permissions must be respected.
+- Availability, API limits, artist settings, and provider terms may change. This first integration is an MVP and needs real-device testing.
