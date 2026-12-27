@@ -21,14 +21,19 @@ export default function App(){
  async function loadStations(){
   setLoading(true);setError('');
   try{
-   const params=new URLSearchParams({order:'votes',reverse:'true',limit:'60',hidebroken:'true'});
-   if(query.trim())params.set('name',query.trim());
-   if(country)params.set('country',country);
-   if(language)params.set('language',language);
-   const r=await fetch(`${API}/stations/search?${params.toString()}`);
-   if(!r.ok)throw new Error('Radio directory unavailable');
-   const data:Station[]=await r.json();
-   setStations(data.filter(s=>s.url_resolved).slice(0,48));
+   const searchKeys=query.trim()?['name','language','country','tag']:['name'];
+   const results=await Promise.all(searchKeys.map(async key=>{
+    const params=new URLSearchParams({order:'votes',reverse:'true',limit:'35',hidebroken:'true'});
+    if(query.trim())params.set(key,query.trim());
+    if(country)params.set('country',country);
+    if(language)params.set('language',language);
+    const response=await fetch(`${API}/stations/search?${params.toString()}`);
+    if(!response.ok)throw new Error('Radio directory unavailable');
+    return await response.json() as Station[];
+   }));
+   const unique=new Map<string,Station>();
+   results.flat().forEach(station=>{if(station.url_resolved)unique.set(station.stationuuid,station)});
+   setStations(Array.from(unique.values()).slice(0,60));
   }catch{setError('Could not reach the free global radio directory. Check your connection and try again.')}
   finally{setLoading(false)}
  }
@@ -43,7 +48,7 @@ export default function App(){
     try{
      try{await AudioPlayer.destroy({audioId:nativeAudioId})}catch{}
      await AudioPlayer.create({audioId:nativeAudioId,audioSource:current.url,friendlyTitle:current.title,artistName:current.artist,albumTitle:current.country||'VYBE Music',useForNotification:true,artworkSource:current.cover||undefined,showSeekBackward:true,showSeekForward:true});
-     await AudioPlayer.onAudioReady({audioId:nativeAudioId},async()=>{if(cancelled)return;nativeReady.current=true;setNativeActive(true);if(playingRef.current)await AudioPlayer.play({audioId:nativeAudioId}).catch(()=>{});});
+     await AudioPlayer.onAudioReady({audioId:nativeAudioId},async()=>{if(cancelled)return;nativeReady.current=true;setNativeActive(true);await AudioPlayer.setVolume({audioId:nativeAudioId,volume:muted?0:volume}).catch(()=>{});if(playingRef.current)await AudioPlayer.play({audioId:nativeAudioId}).catch(()=>{});});
      await AudioPlayer.onAudioEnd({audioId:nativeAudioId},()=>next());
      await AudioPlayer.onPlaybackStatusChange({audioId:nativeAudioId},event=>setPlaying(event.status==='playing'));
      await AudioPlayer.initialize({audioId:nativeAudioId});
