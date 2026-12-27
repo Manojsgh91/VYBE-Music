@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { AudioPlayer } from '@mediagrid/capacitor-native-audio';
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Home, Radio, Library, Heart, ListMusic, Search, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Plus, Upload, Music2, Disc3, Headphones, Menu, X, Shuffle, Wifi, LoaderCircle, Languages, Globe2, Captions, ChevronDown } from 'lucide-react';
 
 type Track={id:string;title:string;artist:string;url:string;cover:string;duration?:number;source:'local'|'radio';country?:string;countrycode?:string;language?:string;tags?:string};
@@ -15,7 +16,7 @@ export default function App(){
  const [country,setCountry]=useState(''); const [language,setLanguage]=useState(''); const [lyrics,setLyrics]=useState<Lyrics|null>(null); const [lyricsOpen,setLyricsOpen]=useState(false); const [lyricsLoading,setLyricsLoading]=useState(false); const [lyricsError,setLyricsError]=useState(''); const [lyricsLine,setLyricsLine]=useState('');
  const filtered=useMemo(()=>tracks.filter(t=>(t.title+' '+t.artist).toLowerCase().includes(query.toLowerCase())),[tracks,query]);
  const radioTracks=useMemo(()=>stations.map(s=>({id:s.stationuuid,title:s.name,artist:s.tags||'Live radio',url:s.url_resolved,cover:s.favicon,source:'radio' as const,country:s.country,countrycode:s.countrycode,language:s.language,tags:s.tags})),[stations]);
- useEffect(()=>{const el=audio.current;if(el)el.volume=muted?0:volume;if(nativePlatform&&current?.source==='radio'&&nativeReady.current)void AudioPlayer.setVolume({audioId:nativeAudioId,volume:muted?0:volume}).catch(()=>{});},[volume,muted,nativePlatform]);
+ useEffect(()=>{const el=audio.current;if(el)el.volume=muted?0:volume;if(nativePlatform&&current&&nativeReady.current)void AudioPlayer.setVolume({audioId:nativeAudioId,volume:muted?0:volume}).catch(()=>{});},[volume,muted,nativePlatform]);
  useEffect(()=>{if(current?.source==='radio')setProgress(0);},[current]);
  async function loadStations(){
   setLoading(true);setError('');
@@ -36,7 +37,7 @@ export default function App(){
  function playTrack(t:Track){setCurrent(t);setPlaying(true);setTab(t.source==='radio'?'Discover':tab);}
  useEffect(()=>{
   const el=audio.current;if(!current)return;
-  if(nativePlatform&&current.source==='radio'){
+  if(nativePlatform){
    let cancelled=false;nativeReady.current=false;
    (async()=>{
     try{
@@ -52,8 +53,8 @@ export default function App(){
   }
   if(el){el.src=current.url;if(playing)el.play().catch(()=>{setPlaying(false);setError('Playback was blocked or this stream is unavailable. Tap Play to try again.')});}
  },[current,nativePlatform]);
- useEffect(()=>{const el=audio.current;if(nativePlatform&&current?.source==='radio'){if(nativeReady.current)void (playing?AudioPlayer.play({audioId:nativeAudioId}):AudioPlayer.pause({audioId:nativeAudioId})).catch(()=>{});return;}if(!el)return;if(playing){el.play().catch(()=>setPlaying(false));}else el.pause();},[playing,current,nativePlatform]);
- function importFiles(list:FileList|null){if(!list)return;const added=Array.from(list).filter(f=>f.type.startsWith('audio/')).map(f=>({id:crypto.randomUUID(),title:f.name.replace(/\\.[^.]+$/,''),artist:'Your device',url:URL.createObjectURL(f),cover:'',source:'local' as const}));setTracks(old=>[...old,...added]);if(!current&&added[0])playTrack(added[0]);}
+ useEffect(()=>{const el=audio.current;if(nativePlatform&&current){if(nativeReady.current)void (playing?AudioPlayer.play({audioId:nativeAudioId}):AudioPlayer.pause({audioId:nativeAudioId})).catch(()=>{});return;}if(!el)return;if(playing){el.play().catch(()=>setPlaying(false));}else el.pause();},[playing,current,nativePlatform]);
+ async function importFiles(list:FileList|null){if(!list)return;const added=await Promise.all(Array.from(list).filter(f=>f.type.startsWith('audio/')).map(async f=>{const id=crypto.randomUUID();let url=URL.createObjectURL(f);if(nativePlatform){const base64=await fileToBase64(f);const saved=await Filesystem.writeFile({path:`music/${id}-${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`,data:base64,directory:Directory.Data,recursive:true});url=saved.uri;}return{id,title:f.name.replace(/\\.[^.]+$/,''),artist:'Your device',url,cover:'',source:'local' as const}}));setTracks(old=>[...old,...added]);if(!current&&added[0])playTrack(added[0]);}
  function next(){const all=[...tracks,...queue,...radioTracks];if(!current||!all.length)return;const i=all.findIndex(t=>t.id===current.id);playTrack(all[(i+1+all.length)%all.length]);}
  function previous(){const all=[...tracks,...queue,...radioTracks];if(!current||!all.length)return;const i=all.findIndex(t=>t.id===current.id);playTrack(all[(i-1+all.length)%all.length]);}
  function toggleLike(id:string){setLiked(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);}
@@ -100,4 +101,5 @@ export default function App(){
  {lyricsOpen&&<div className="lyrics-backdrop" onClick={()=>setLyricsOpen(false)}><section className="lyrics-panel" onClick={e=>e.stopPropagation()}><header><div><span className="eyebrow">VYBE LYRICS</span><h2>{current?.title||'Lyrics'}</h2><p>{current?.artist}</p></div><button onClick={()=>setLyricsOpen(false)}><X/></button></header>{lyricsLoading?<div className="loading"><LoaderCircle className="spin"/> Searching lyrics...</div>:lyricsError?<div className="empty"><Captions/><b>Lyrics unavailable</b><p>{lyricsError}</p></div>:lyrics&&<><div className="lyrics-tools">{lyrics.albumName||'Lyrics provided by LRCLIB'} {lyrics.syncedLyrics?' • Timed lyrics available':' • Plain lyrics'}</div>{lyrics.syncedLyrics?<div className="lyrics-text synced"><p className="active-line">{lyricsLine||'Lyrics will follow playback when timestamps are available.'}</p>{lyrics.syncedLyrics.split('\n').map((line,i)=><p key={i}>{line.replace(/^\[[^\]]+\]/,'').trim()}</p>)}</div>:<div className="lyrics-text">{lyrics.plainLyrics||'This track is marked as instrumental.'}</div>}</>}</section></div>}
  </div>
 }
+async function fileToBase64(file:File):Promise<string>{const dataUrl=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read the selected audio file.'));reader.readAsDataURL(file)});return dataUrl.split(',')[1]||''}
 function formatTime(n:number){if(!Number.isFinite(n))return '0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')}
