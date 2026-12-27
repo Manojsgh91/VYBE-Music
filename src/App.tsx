@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { AudioPlayer } from '@mediagrid/capacitor-native-audio';
 import { Directory, Filesystem } from '@capacitor/filesystem';
+import OnlineMusic, { type AudiusTrack } from './components/OnlineMusic';
 import { Home, Radio, Library, Heart, ListMusic, Search, Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Plus, Upload, Music2, Disc3, Headphones, Menu, X, Shuffle, Wifi, LoaderCircle, Languages, Globe2, Captions, ChevronDown } from 'lucide-react';
 
-type Track={id:string;title:string;artist:string;url:string;cover:string;duration?:number;source:'local'|'radio';country?:string;countrycode?:string;language?:string;tags?:string};
+type Track={id:string;title:string;artist:string;url:string;cover:string;duration?:number;source:'local'|'radio'|'audius';downloadable?:boolean;permalink?:string;genre?:string;country?:string;countrycode?:string;language?:string;tags?:string};
 type Station={stationuuid:string;name:string;url_resolved:string;favicon:string;country:string;countrycode:string;language:string;tags:string;};
 type Lyrics={trackName:string;artistName:string;albumName?:string;plainLyrics:string|null;syncedLyrics:string|null;instrumental:boolean};
 const gradients=['linear-gradient(135deg,#6d28d9,#ec4899)','linear-gradient(135deg,#0f766e,#38bdf8)','linear-gradient(135deg,#b45309,#f472b6)','linear-gradient(135deg,#1d4ed8,#9333ea)'];
@@ -59,6 +60,20 @@ export default function App(){
   if(el){el.src=current.url;if(playing)el.play().catch(()=>{setPlaying(false);setError('Playback was blocked or this stream is unavailable. Tap Play to try again.')});}
  },[current,nativePlatform]);
  useEffect(()=>{const el=audio.current;if(nativePlatform&&current){if(nativeReady.current)void (playing?AudioPlayer.play({audioId:nativeAudioId}):AudioPlayer.pause({audioId:nativeAudioId})).catch(()=>{});return;}if(!el)return;if(playing){el.play().catch(()=>setPlaying(false));}else el.pause();},[playing,current,nativePlatform]);
+ async function saveAudiusDownload(track:AudiusTrack,blob:Blob){
+  const id=crypto.randomUUID();
+  const safeName=track.title.replace(/[^a-zA-Z0-9._-]/g,'_');
+  let url=URL.createObjectURL(blob);
+  if(nativePlatform){
+   const base64=await blobToBase64(blob);
+   const saved=await Filesystem.writeFile({path:`music/${id}-${safeName}.mp3`,data:base64,directory:Directory.Data,recursive:true});
+   url=saved.uri;
+  }else{
+   const link=document.createElement('a');link.href=url;link.download=`${safeName}.mp3`;link.click();
+  }
+  const added:Track={id,title:track.title,artist:track.artist,url,cover:track.cover,source:'audius',downloadable:true,permalink:track.permalink,genre:track.genre};
+  setTracks(old=>[added,...old]);
+ }
  async function importFiles(list:FileList|null){if(!list)return;const added=await Promise.all(Array.from(list).filter(f=>f.type.startsWith('audio/')).map(async f=>{const id=crypto.randomUUID();let url=URL.createObjectURL(f);if(nativePlatform){const base64=await fileToBase64(f);const saved=await Filesystem.writeFile({path:`music/${id}-${f.name.replace(/[^a-zA-Z0-9._-]/g,'_')}`,data:base64,directory:Directory.Data,recursive:true});url=saved.uri;}return{id,title:f.name.replace(/\\.[^.]+$/,''),artist:'Your device',url,cover:'',source:'local' as const}}));setTracks(old=>[...old,...added]);if(!current&&added[0])playTrack(added[0]);}
  function next(){const all=[...tracks,...queue,...radioTracks];if(!current||!all.length)return;const i=all.findIndex(t=>t.id===current.id);playTrack(all[(i+1+all.length)%all.length]);}
  function previous(){const all=[...tracks,...queue,...radioTracks];if(!current||!all.length)return;const i=all.findIndex(t=>t.id===current.id);playTrack(all[(i-1+all.length)%all.length]);}
@@ -105,6 +120,7 @@ export default function App(){
  <div className="country-chips">{['India','United Kingdom','United States','Japan','Brazil','France','Nigeria','South Korea'].map(c=><button key={c} className={country.toLowerCase()===c.toLowerCase()?'chosen':''} onClick={()=>setCountry(country===c?'':c)}>{c}</button>)}</div>
  {loading?<div className="loading"><LoaderCircle className="spin"/> Finding stations...</div>:shownStations.length===0?<div className="empty"><Radio/><b>No matching stations found</b><p>Try another country, language or search term.</p></div>:<div className="station-grid">{shownStations.slice(0,24).map((t,i)=><button className="station-card" key={t.id} onClick={()=>playTrack(t)}><div className="station-cover" style={{background:gradients[i%4]}}>{t.cover&&<img src={t.cover} onError={e=>(e.currentTarget.style.display='none')}/>}<span className="play-overlay"><Play fill="currentColor"/></span></div><div className="station-info"><b>{t.title}</b><small>{[t.country,t.language].filter(Boolean).join(' • ')||'Country/language not supplied'}</small></div></button>)}</div>}
  </>}
+ {(tab==='Home'||tab==='Discover')&&<OnlineMusic onPlay={t=>playTrack(t)} onDownloaded={saveAudiusDownload}/>}
  {(tab==='Home'||tab==='Your Library'||tab==='Playlists')&&<><div className="section-head library-head"><div><h2>Your library</h2><p>Music imported from your device</p></div><button className="text-btn" onClick={()=>fileRef.current?.click()}>Add tracks <Plus size={15}/></button></div>{tracks.length===0?<div className="empty"><div className="empty-icon"><Library size={27}/></div><b>Your library is waiting</b><p>Import MP3, WAV, FLAC and other audio files from your device.</p><button onClick={()=>fileRef.current?.click()}><Upload size={16}/> Choose audio files</button></div>:<div className="track-list">{filtered.map((t,i)=><div className={'track-row '+(current?.id===t.id?'selected':'')} key={t.id}><button className="track-play" onClick={()=>current?.id===t.id?setPlaying(!playing):playTrack(t)}>{current?.id===t.id&&playing?<Pause size={17}/>:<Play size={17}/>}</button><div className="track-thumb" style={{background:gradients[i%4]}}><Music2 size={18}/></div><div className="track-meta"><b>{t.title}</b><small>{t.artist}</small></div><button className="like-btn" onClick={()=>toggleLike(t.id)}><Heart size={17} fill={liked.includes(t.id)?'currentColor':'none'}/></button><button className="like-btn" title="Find lyrics" onClick={()=>findLyrics(t)}><Captions size={18}/></button><span className="track-source">ON DEVICE</span></div>)}</div>}</>}
  {tab==='Liked Songs'&&<div className="track-list">{tracks.filter(t=>liked.includes(t.id)).map((t,i)=><div className="track-row" key={t.id}><button className="track-play" onClick={()=>playTrack(t)}><Play size={17}/></button><div className="track-meta"><b>{t.title}</b><small>{t.artist}</small></div></div>)}{liked.length===0&&<div className="empty"><Heart size={30}/><b>No liked songs yet</b><p>Tap the heart beside a track to save it here.</p></div>}</div>}
  <div className="source-note"><Wifi size={15}/> Worldwide stations are listed by Radio Browser. These are live broadcasts, not a complete on-demand catalogue of commercial songs. Language and country are shown when supplied by each station.</div></section></main>
@@ -112,5 +128,5 @@ export default function App(){
  {lyricsOpen&&<div className="lyrics-backdrop" onClick={()=>setLyricsOpen(false)}><section className="lyrics-panel" onClick={e=>e.stopPropagation()}><header><div><span className="eyebrow">VYBE LYRICS</span><h2>{current?.title||'Lyrics'}</h2><p>{current?.artist}</p></div><button onClick={()=>setLyricsOpen(false)}><X/></button></header>{lyricsLoading?<div className="loading"><LoaderCircle className="spin"/> Searching lyrics...</div>:lyricsError?<div className="empty"><Captions/><b>Lyrics unavailable</b><p>{lyricsError}</p></div>:lyrics&&<><div className="lyrics-tools">{lyrics.albumName||'Lyrics provided by LRCLIB'} {lyrics.syncedLyrics?' • Timed lyrics available':' • Plain lyrics'}</div>{lyrics.syncedLyrics?<div className="lyrics-text synced"><p className="active-line">{lyricsLine||'Lyrics will follow playback when timestamps are available.'}</p>{lyrics.syncedLyrics.split('\n').map((line,i)=><p key={i}>{line.replace(/^\[[^\]]+\]/,'').trim()}</p>)}</div>:<div className="lyrics-text">{lyrics.plainLyrics||'This track is marked as instrumental.'}</div>}</>}</section></div>}
  </div>
 }
-async function fileToBase64(file:File):Promise<string>{const dataUrl=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read the selected audio file.'));reader.readAsDataURL(file)});return dataUrl.split(',')[1]||''}
+async function blobToBase64(file:Blob):Promise<string>{const dataUrl=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not read the selected audio file.'));reader.readAsDataURL(file)});return dataUrl.split(',')[1]||''}
 function formatTime(n:number){if(!Number.isFinite(n))return '0:00';return Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0')}
