@@ -86,7 +86,17 @@ jobs:
           (adaptive / 'ic_launcher_round.xml').write_text(icon_xml)
           manifest = Path('android/app/src/main/AndroidManifest.xml')
           source = manifest.read_text()
-          source = source.replace('<application', '<application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', 1)
+          import re
+          start = source.index('<application')
+          end = source.index('>', start)
+          app_tag = source[start:end]
+          for attr, value in [('icon', '@mipmap/ic_launcher'), ('roundIcon', '@mipmap/ic_launcher_round')]:
+              pattern = rf'android:{attr}="[^"]*"'
+              if re.search(pattern, app_tag):
+                  app_tag = re.sub(pattern, f'android:{attr}="{value}"', app_tag, count=1)
+              else:
+                  app_tag += f' android:{attr}="{value}"'
+          source = source[:start] + app_tag + source[end:]
           manifest.write_text(source)
           PY
       - name: Configure Android media playback service
